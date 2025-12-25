@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jdleo/go-idgen/goidgen.go (100.0%)</option>
+				<option value="file0">github.com/jdleo/go-idgen/goidgen.go (97.7%)</option>
 				
 				</select>
 			</div>
@@ -75,7 +75,6 @@ import (
         "crypto/rand"
         "errors"
         rand2 "math/rand"
-        "time"
 )
 
 // properties for a goidgen instance
@@ -93,8 +92,6 @@ type goidgen struct {
 
 // New returns a new goidgen instance
 func New() goidgen <span class="cov8" title="1">{
-        // seed random
-        rand2.Seed(time.Now().UTC().UnixNano())
         // fill fields with predefined character sets
         return goidgen{
                 ASCII_LOWERCASE: "abcdefghijklmnopqrstuvwxyz",
@@ -120,36 +117,31 @@ func (g *goidgen) Generate(length int, alphabet ...string) (string, error) <span
         }</span>
 
         // establish char set to be used
-        <span class="cov8" title="1">var chars string
-
-        // check if an alphabet was provided
+        <span class="cov8" title="1">chars := g.URL_SAFE
         if len(alphabet) &gt; 0 </span><span class="cov8" title="1">{
-                // use provided alphabet
                 chars = alphabet[0]
-        }</span> else<span class="cov8" title="1"> {
-                // use url_safe characters
-                chars = g.URL_SAFE
         }</span>
 
-        // randomly generate random bytes
         <span class="cov8" title="1">b := make([]byte, length)
-        x, _ := rand.Read(b)
-        _ = x
-
-        // len of chars as byte
-        len := byte(len(chars))
-
-        // result byte buffer
-        result := make([]byte, length)
-
-        // iterate length times
-        for i := 0; i &lt; length; i++ </span><span class="cov8" title="1">{
-                // write randomly-drawn byte to builder
-                result[i] = chars[(b[i]/(255/len))%len]
+        if _, err := rand.Read(b); err != nil </span><span class="cov0" title="0">{
+                return "", err
         }</span>
 
-        // return builder's string
-        <span class="cov8" title="1">return string(result), nil</span>
+        <span class="cov8" title="1">l := len(chars)
+        if l == 64 </span><span class="cov8" title="1">{
+                // Optimization: If length is 64, we can use bitmasking (mostly for URL_SAFE)
+                // This is significantly faster than modulo.
+                for i := 0; i &lt; length; i++ </span><span class="cov8" title="1">{
+                        b[i] = chars[b[i]&amp;63]
+                }</span>
+        } else<span class="cov8" title="1"> {
+                // Generic path
+                for i := 0; i &lt; length; i++ </span><span class="cov8" title="1">{
+                        b[i] = chars[int(b[i])%l]
+                }</span>
+        }
+
+        <span class="cov8" title="1">return string(b), nil</span>
 }
 
 // Generate generates unsecure, random ID's
@@ -164,36 +156,43 @@ func (g *goidgen) GenerateUnsecure(length int, alphabet ...string) (string, erro
         }</span>
 
         // establish char set to be used
-        <span class="cov8" title="1">var chars string
-
-        // check if an alphabet was provided
+        <span class="cov8" title="1">chars := g.URL_SAFE
         if len(alphabet) &gt; 0 </span><span class="cov8" title="1">{
-                // use provided alphabet
                 chars = alphabet[0]
-        }</span> else<span class="cov8" title="1"> {
-                // use url_safe characters
-                chars = g.URL_SAFE
         }</span>
 
-        // randomly generate random bytes
         <span class="cov8" title="1">b := make([]byte, length)
-        x, _ := rand2.Read(b)
-        _ = x
+        l := len(chars)
 
-        // len of chars as byte
-        len := byte(len(chars))
+        if l == 64 </span><span class="cov8" title="1">{
+                // Optimized path for 64-char alphabet (default)
+                // Uses 63-bit random integers to process 10 characters per call
+                // avoiding overhead of rand.Read or byte-by-byte calls.
+                for i, cache, remain := 0, rand2.Int63(), 10; i &lt; length; </span><span class="cov8" title="1">{
+                        if remain == 0 </span><span class="cov8" title="1">{
+                                cache, remain = rand2.Int63(), 10
+                        }</span>
+                        <span class="cov8" title="1">b[i] = chars[int(cache&amp;63)]
+                        cache &gt;&gt;= 6
+                        remain--
+                        i++</span>
+                }
+        } else<span class="cov8" title="1"> {
+                // Generic path (switched from rand.Read to Int63 batching to avoid deprecation and improve speed)
+                // We extract 7 random bytes (56 bits) from each 63-bit random integer
+                for i, cache, remain := 0, rand2.Int63(), 7; i &lt; length; </span><span class="cov8" title="1">{
+                        if remain == 0 </span><span class="cov8" title="1">{
+                                cache, remain = rand2.Int63(), 7
+                        }</span>
+                        // use lowest 8 bits for random byte, then modulo length
+                        <span class="cov8" title="1">b[i] = chars[int(cache&amp;0xff)%l]
+                        cache &gt;&gt;= 8
+                        remain--
+                        i++</span>
+                }
+        }
 
-        // result byte buffer
-        result := make([]byte, length)
-
-        // iterate length times
-        for i := 0; i &lt; length; i++ </span><span class="cov8" title="1">{
-                // write randomly-drawn byte to builder
-                result[i] = chars[(b[i]/(255/len))%len]
-        }</span>
-
-        // return builder's string
-        <span class="cov8" title="1">return string(result), nil</span>
+        <span class="cov8" title="1">return string(b), nil</span>
 }
 </pre>
 		
